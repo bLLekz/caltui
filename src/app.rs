@@ -71,7 +71,6 @@ impl CalcApp {
                         KeyCode::Char('?') => self.switch_help(),
                         KeyCode::Char(c) => self.typing_action(c),
                         KeyCode::Backspace => self.backspace_action(),
-                        KeyCode::Delete => self.delete_action(),
                         KeyCode::Enter => self.do_calc(),
                         KeyCode::Esc => self.reset(),
                         _ => (),
@@ -186,12 +185,6 @@ impl CalcApp {
         if self.text_input.is_empty() && self.input_cursor_position == 0 {
             self.default_text();
         }
-    }
-    fn delete_action(&mut self) {
-        if self.input_cursor_position >= 0
-            && !self.text_input.is_empty()
-            && self.input_cursor_position < self.text_input.len().try_into().unwrap()
-        {}
     }
 
     fn yank_result(&mut self) {
