@@ -6,7 +6,7 @@ use ratatui::{DefaultTerminal, layout::Rect};
 use crate::{
     calc::Calc,
     common::{
-        AppSize, AppState, Operation,
+        AppSize, AppState, AppView, Operation,
         UserInput::{self},
     },
     ui::render_ui,
@@ -16,6 +16,7 @@ use crate::{
 #[derive(Default, Clone)]
 pub struct CalcApp {
     pub state: AppState,
+    pub view: AppView,
     pub size: AppSize,
     pub altscreen: bool,
     pub text_input: String,
@@ -25,13 +26,13 @@ pub struct CalcApp {
     pub second_part: String,
     pub total_text: String,
     pub button_areas: Vec<(Rect, &'static str)>,
-    pub show_help: bool,
 }
 
 impl CalcApp {
     pub fn new() -> Self {
         Self {
             state: AppState::default(),
+            view: AppView::default(),
             size: AppSize::default(),
             altscreen: false,
             text_input: String::from("0"),
@@ -41,7 +42,6 @@ impl CalcApp {
             second_part: String::new(),
             total_text: String::new(),
             button_areas: vec![],
-            show_help: false,
         }
     }
 
@@ -61,24 +61,33 @@ impl CalcApp {
     fn handle_events(&mut self) -> Result<()> {
         match event::read()? {
             Event::Key(key) => {
-                if key.kind == KeyEventKind::Press {
+                if key.kind == KeyEventKind::Press && self.view == AppView::Main {
                     match key.code {
                         KeyCode::Char('Q') => self.quit(),
                         KeyCode::Char('C') => self.reset(),
                         KeyCode::Char('c') => self.clear_input(),
                         KeyCode::Char('y') => self.yank_result(),
                         KeyCode::Char('p') => self.paste_result(),
-                        KeyCode::Char('?') => self.switch_help(),
+                        KeyCode::Char('?') => self.set_view(AppView::Help),
                         KeyCode::Char(c) => self.typing_action(c),
                         KeyCode::Backspace => self.backspace_action(),
                         KeyCode::Enter => self.do_calc(),
                         KeyCode::Esc => self.reset(),
                         _ => (),
                     }
+                } else if key.kind == KeyEventKind::Press && self.view == AppView::Help {
+                    match key.code {
+                        KeyCode::Char('Q') => self.quit(),
+                        KeyCode::Char('?') => self.set_view(AppView::Main),
+                        KeyCode::Esc => self.set_view(AppView::Main),
+                        _ => (),
+                    }
                 }
             }
             Event::Mouse(mouse) => {
-                if let MouseEventKind::Up(MouseButton::Left) = mouse.kind {
+                if let MouseEventKind::Up(MouseButton::Left) = mouse.kind
+                    && self.view == AppView::Main
+                {
                     self.handle_mouse(mouse.column, mouse.row)
                 }
             }
@@ -307,8 +316,8 @@ impl CalcApp {
         }
     }
 
-    fn switch_help(&mut self) {
-        self.show_help = !self.show_help;
+    fn set_view(&mut self, view: AppView) {
+        self.view = view;
     }
 
     fn default_text(&mut self) {
