@@ -1,7 +1,11 @@
 use arboard::Clipboard;
-use color_eyre::eyre::{Ok, Result};
-use crossterm::event::{self, Event, KeyCode, KeyEventKind, MouseButton, MouseEventKind};
+use color_eyre::eyre::Result;
+use crossterm::event::{Event, EventStream, KeyCode, KeyEventKind, MouseButton, MouseEventKind};
+use futures::StreamExt;
 use ratatui::{DefaultTerminal, layout::Rect};
+use std::time::Duration;
+use std::{collections::HashMap, result::Result::Ok};
+use tokio::time::{Instant, interval};
 
 use crate::{
     calc::Calc,
@@ -26,6 +30,8 @@ pub struct CalcApp {
     pub second_part: String,
     pub total_text: String,
     pub button_areas: Vec<(Rect, &'static str)>,
+    pub btn_pressed_at: Option<Instant>,
+    pub active_btn: HashMap<String, Instant>,
 }
 
 impl CalcApp {
@@ -42,14 +48,26 @@ impl CalcApp {
             second_part: String::new(),
             total_text: String::new(),
             button_areas: vec![],
+            btn_pressed_at: None,
+            active_btn: HashMap::new(),
         }
     }
 
-    pub fn run(mut self, terminal: &mut DefaultTerminal) -> Result<()> {
+    pub async fn run(mut self, terminal: &mut DefaultTerminal) -> Result<()> {
+        let mut reader = EventStream::new();
+        let mut tick = interval(Duration::from_millis(50));
+
         while self.is_running() {
             terminal.draw(|frame| render_ui(&mut self, frame))?;
-            self.handle_events()?;
+
+            tokio::select! {
+                Some(Ok(event)) = reader.next() => {
+                    self.handle_events(event);
+                }
+                _ = tick.tick() => {}
+            }
         }
+        drop(reader);
         Ok(())
     }
 
@@ -58,21 +76,36 @@ impl CalcApp {
     }
 
     // Keybinds
-    fn handle_events(&mut self) -> Result<()> {
-        match event::read()? {
+    fn handle_events(&mut self, event: Event) {
+        match event {
             Event::Key(key) => {
                 if key.kind == KeyEventKind::Press && self.view == AppView::Main {
                     match key.code {
                         KeyCode::Char('Q') => self.quit(),
-                        KeyCode::Char('C') => self.reset(),
-                        KeyCode::Char('c') => self.clear_input(),
+                        KeyCode::Char('C') | KeyCode::Esc => {
+                            self.trigger_button_anim("C");
+                            self.reset();
+                        }
+                        KeyCode::Char('c') => {
+                            self.trigger_button_anim("CE");
+                            self.clear_input();
+                        }
                         KeyCode::Char('y') => self.yank_result(),
                         KeyCode::Char('p') => self.paste_result(),
                         KeyCode::Char('?') => self.set_view(AppView::Help),
+                        KeyCode::Char('%') => {
+                            self.trigger_button_anim("%");
+                            self.calc_procent();
+                        }
+                        KeyCode::Backspace => {
+                            self.trigger_button_anim("Del");
+                            self.backspace_action();
+                        }
+                        KeyCode::Enter | KeyCode::Char('=') => {
+                            self.trigger_button_anim("=");
+                            self.do_calc();
+                        }
                         KeyCode::Char(c) => self.typing_action(c),
-                        KeyCode::Backspace => self.backspace_action(),
-                        KeyCode::Enter => self.do_calc(),
-                        KeyCode::Esc => self.reset(),
                         _ => (),
                     }
                 } else if key.kind == KeyEventKind::Press && self.view == AppView::Help {
@@ -93,7 +126,6 @@ impl CalcApp {
             }
             _ => (),
         };
-        Ok(())
     }
 
     fn typing_action(&mut self, c: char) {
@@ -106,6 +138,11 @@ impl CalcApp {
             '+' | '-' | '*' | '/' => UserInput::Operation,
             _ => UserInput::None,
         };
+
+        if char_type != UserInput::None {
+            self.btn_pressed_at = Some(Instant::now());
+            self.trigger_button_anim(c);
+        }
 
         if self.text_input == "0" && c != '.' && char_type == UserInput::Symbol {
             self.text_input = c.to_string();
@@ -303,15 +340,42 @@ impl CalcApp {
                 let ch = label.chars().next().unwrap();
                 self.typing_action(ch);
             }
-            "=" => self.do_calc(),
-            "C" => self.reset(),
-            "CE" => self.clear_input(),
-            "Del" => self.backspace_action(),
-            "+/-" => self.switch_plus_minus(),
-            "%" => self.calc_procent(),
-            "1/x" => self.calc_one_divide_x(),
-            "sqr" => self.calc_x_sqr(),
-            "sqrt" => self.calc_sqrt(),
+            "=" => {
+                self.trigger_button_anim("=");
+                self.do_calc();
+            }
+            "C" => {
+                self.trigger_button_anim("C");
+                self.reset()
+            }
+            "CE" => {
+                self.trigger_button_anim("CE");
+                self.clear_input()
+            }
+            "Del" => {
+                self.trigger_button_anim("Del");
+                self.backspace_action()
+            }
+            "+/-" => {
+                self.trigger_button_anim("+/-");
+                self.switch_plus_minus();
+            }
+            "%" => {
+                self.trigger_button_anim("%");
+                self.calc_procent();
+            }
+            "1/x" => {
+                self.trigger_button_anim("1/x");
+                self.calc_one_divide_x()
+            }
+            "sqr" => {
+                self.trigger_button_anim("sqr");
+                self.calc_x_sqr();
+            }
+            "sqrt" => {
+                self.trigger_button_anim("sqrt");
+                self.calc_sqrt();
+            }
             _ => {}
         }
     }
@@ -340,6 +404,10 @@ impl CalcApp {
     fn quit(&mut self) {
         self.reset();
         self.state = AppState::Quit;
+    }
+
+    fn trigger_button_anim(&mut self, label: impl Into<String>) {
+        self.active_btn.insert(label.into(), Instant::now());
     }
 }
 

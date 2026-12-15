@@ -10,6 +10,7 @@ use ratatui::{
     text::{Line, Text},
     widgets::{Block, BorderType, Padding, Paragraph, Widget, Wrap},
 };
+use std::time::Duration;
 use tui_widgets::big_text::{BigText, PixelSize};
 
 use crate::{
@@ -112,6 +113,9 @@ fn render_display(buf: &mut Buffer, area: Rect, app: &mut CalcApp) {
 fn render_buttons(buf: &mut Buffer, area: Rect, app: &mut CalcApp) {
     app.button_areas.clear();
 
+    app.active_btn
+        .retain(|_, pressed_time| pressed_time.elapsed() < Duration::from_millis(250));
+
     Block::bordered()
         .border_type(BorderType::Rounded)
         .border_style(Style::new().white())
@@ -123,10 +127,6 @@ fn render_buttons(buf: &mut Buffer, area: Rect, app: &mut CalcApp) {
         .margin(1)
         .split(area);
 
-    let block = Block::bordered()
-        .border_type(BorderType::Rounded)
-        .border_style(Style::new().white());
-
     for (i, row) in rows.iter().enumerate() {
         let cols = Layout::default()
             .direction(Direction::Horizontal)
@@ -136,7 +136,17 @@ fn render_buttons(buf: &mut Buffer, area: Rect, app: &mut CalcApp) {
         for (j, cell) in cols.iter().enumerate() {
             let label = BUTTON_LABELS[i][j];
 
-            block.clone().render(*cell, buf);
+            let border_color = if app.active_btn.contains_key(label) {
+                Color::Cyan
+            } else {
+                Color::White
+            };
+
+            let block = Block::bordered()
+                .border_type(BorderType::Rounded)
+                .border_style(Style::new().fg(border_color));
+
+            block.render(*cell, buf);
 
             let inner_layout = Layout::vertical([Constraint::Fill(1)]).margin(1);
             let [inner_area] = cell.layout(&inner_layout);
@@ -231,6 +241,9 @@ fn render_display_big(buf: &mut Buffer, area: Rect, app: &mut CalcApp) {
 fn render_buttons_big(buf: &mut Buffer, area: Rect, app: &mut CalcApp) {
     app.button_areas.clear();
 
+    app.active_btn
+        .retain(|_, pressed_time| pressed_time.elapsed() < Duration::from_millis(250));
+
     Block::bordered()
         .border_type(BorderType::Rounded)
         .border_style(Style::new().white())
@@ -242,10 +255,6 @@ fn render_buttons_big(buf: &mut Buffer, area: Rect, app: &mut CalcApp) {
         .margin(1)
         .split(area);
 
-    let block = Block::bordered()
-        .border_type(BorderType::Rounded)
-        .border_style(Style::new().white());
-
     for (i, row) in rows.iter().enumerate() {
         let cols = Layout::default()
             .direction(Direction::Horizontal)
@@ -256,7 +265,17 @@ fn render_buttons_big(buf: &mut Buffer, area: Rect, app: &mut CalcApp) {
         for (j, cell) in cols.iter().enumerate() {
             let label = BUTTON_LABELS[i][j];
 
-            block.clone().render(*cell, buf);
+            let border_color = if app.active_btn.contains_key(label) {
+                Color::Cyan
+            } else {
+                Color::White
+            };
+
+            let block = Block::bordered()
+                .border_type(BorderType::Rounded)
+                .border_style(Style::new().fg(border_color));
+
+            block.render(*cell, buf);
 
             let inner_layout = Layout::vertical([Constraint::Fill(1)]).margin(1);
             let [inner_area] = cell.layout(&inner_layout);
