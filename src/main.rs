@@ -1,9 +1,12 @@
+use std::io::stdout;
+
 use crate::{app::CalcApp, common::Args};
 use clap::Parser;
 use color_eyre::eyre::Result;
 use crossterm::{
+    cursor::MoveTo,
     event::{DisableMouseCapture, EnableMouseCapture},
-    terminal::{disable_raw_mode, enable_raw_mode},
+    terminal::{Clear, ClearType},
 };
 use ratatui::{TerminalOptions, Viewport};
 mod app;
@@ -11,26 +14,25 @@ mod calc;
 mod common;
 mod ui;
 
-fn main() -> Result<()> {
+#[tokio::main]
+async fn main() -> Result<()> {
+    let (start_x, start_y) = crossterm::cursor::position()?;
+
     color_eyre::install()?;
 
     let args = Args::parse();
 
-    let mut viewport = Viewport::Inline(27);
-
-    if args.big {
-        viewport = Viewport::Inline(67)
-    }
-
     let mut terminal = if args.altscreen {
         ratatui::init()
     } else {
-        let options = TerminalOptions { viewport };
+        let height = if args.big { 67 } else { 27 };
+        let options = TerminalOptions {
+            viewport: Viewport::Inline(height),
+        };
         ratatui::try_init_with_options(options)?
     };
 
-    enable_raw_mode()?;
-    crossterm::execute!(terminal.backend_mut(), EnableMouseCapture)?;
+    crossterm::execute!(stdout(), EnableMouseCapture)?;
 
     let mut app = CalcApp::new();
     if args.big {
@@ -40,15 +42,16 @@ fn main() -> Result<()> {
         app.altscreen = true;
     }
 
-    let result = app.run(&mut terminal);
+    let result = app.run(&mut terminal).await;
 
-    // Cleanup
-    disable_raw_mode()?;
-    crossterm::execute!(terminal.backend_mut(), DisableMouseCapture)?;
+    crossterm::execute!(stdout(), DisableMouseCapture)?;
     ratatui::restore();
-    if !args.altscreen {
-        terminal.clear()?;
-    }
+
+    crossterm::execute!(
+        stdout(),
+        Clear(ClearType::FromCursorDown),
+        MoveTo(start_x, start_y)
+    )?;
 
     result
 }
