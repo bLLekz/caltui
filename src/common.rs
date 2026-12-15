@@ -1,5 +1,5 @@
-use strum::Display;
 use clap::Parser;
+use strum::Display;
 
 /// Launch arguments
 #[derive(Parser, Debug)]
@@ -27,6 +27,14 @@ pub enum AppState {
     #[default]
     Running,
     Quit,
+}
+
+/// App current view
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub enum AppView {
+    #[default]
+    Main,
+    Help,
 }
 
 #[derive(PartialEq)]

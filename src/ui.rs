@@ -12,7 +12,10 @@ use ratatui::{
 };
 use tui_widgets::big_text::{BigText, PixelSize};
 
-use crate::{app::CalcApp, common::AppSize};
+use crate::{
+    app::CalcApp,
+    common::{AppSize, AppView},
+};
 
 pub const BUTTON_LABELS: &[&[&str]] = &[
     &["%", "CE", "C", "Del"],
@@ -55,25 +58,29 @@ fn render_app_ui(frame: &mut Frame, app: &mut CalcApp) {
         .border_style(Style::new().cyan())
         .render(content, frame.buffer_mut());
 
-    if app.show_help {
-        let layout = Layout::vertical([Constraint::Fill(1)]).margin(2);
-        let [content] = content.layout(&layout);
+    match app.view {
+        AppView::Main => {
+            let layout = Layout::vertical([
+                Constraint::Length(4),
+                Constraint::Fill(1),
+                Constraint::Length(1),
+            ])
+            .margin(1);
 
-        render_help_popup(frame, content);
-    } else {
-        let layout = Layout::vertical([
-            Constraint::Length(4),
-            Constraint::Fill(1),
-            Constraint::Length(1),
-        ])
-        .margin(1);
+            let [display, buttons, help] = content.layout(&layout);
 
-        let [display, buttons, help] = content.layout(&layout);
+            render_display(frame.buffer_mut(), display, app);
+            render_buttons(frame.buffer_mut(), buttons, app);
+            render_help(frame.buffer_mut(), help);
+        }
 
-        render_display(frame.buffer_mut(), display, app);
-        render_buttons(frame.buffer_mut(), buttons, app);
-        render_help(frame.buffer_mut(), help);
-    }
+        AppView::Help => {
+            let layout = Layout::vertical([Constraint::Fill(1)]).margin(2);
+            let [content] = content.layout(&layout);
+
+            render_help_popup(frame, content);
+        }
+    };
 }
 
 /// Render display zone
@@ -168,33 +175,37 @@ fn render_app_ui_big(frame: &mut Frame, app: &mut CalcApp) {
         .border_style(Style::new().cyan())
         .render(content, frame.buffer_mut());
 
-    if app.show_help {
-        let layout = Layout::vertical([Constraint::Fill(1)]).margin(2);
-        let [content] = content.layout(&layout);
-
-        render_help_popup(frame, content);
-    } else {
-        let mut layout: Layout = Layout::vertical([
-            Constraint::Length(7),
-            Constraint::Fill(1),
-            Constraint::Length(1),
-        ])
-        .margin(1);
-
-        if app.altscreen {
-            layout = Layout::vertical([
-                Constraint::Percentage(17),
-                Constraint::Percentage(83),
+    match app.view {
+        AppView::Main => {
+            let mut layout: Layout = Layout::vertical([
+                Constraint::Length(7),
+                Constraint::Fill(1),
                 Constraint::Length(1),
             ])
             .margin(1);
-        }
-        let [display, buttons, help] = content.layout(&layout);
 
-        render_display_big(frame.buffer_mut(), display, app);
-        render_buttons_big(frame.buffer_mut(), buttons, app);
-        render_help(frame.buffer_mut(), help);
-    }
+            if app.altscreen {
+                layout = Layout::vertical([
+                    Constraint::Percentage(17),
+                    Constraint::Percentage(83),
+                    Constraint::Length(1),
+                ])
+                .margin(1);
+            }
+            let [display, buttons, help] = content.layout(&layout);
+
+            render_display_big(frame.buffer_mut(), display, app);
+            render_buttons_big(frame.buffer_mut(), buttons, app);
+            render_help(frame.buffer_mut(), help);
+        }
+
+        AppView::Help => {
+            let layout = Layout::vertical([Constraint::Fill(1)]).margin(2);
+            let [content] = content.layout(&layout);
+
+            render_help_popup(frame, content);
+        }
+    };
 }
 
 /// Render display zone
@@ -282,7 +293,7 @@ fn render_help_popup(frame: &mut Frame, area: Rect) {
         "  p     : Paste value (only numeric)".into(),
         "  c     : Clear input".into(),
         "  C/esc : Clear all".into(),
-        "  ?     : Toggle help menu".into(),
+        "  ?     : Toggle help".into(),
         "  Q     : Quit".into(),
     ]);
 
